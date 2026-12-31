@@ -6,7 +6,7 @@ import { Shooter } from './shooter.js';
 import { Survive } from './survive.js';
 import { Versus } from './versus.js';
 import { Eyes } from './detect.js';
-import { Net } from './net.js';
+import { Net, LETTERS } from './net.js';
 import { Cam, RoomSense, TurnSense, DragSense, canTrackRoom, isPhone } from './sense.js';
 import { RoomView } from './roomview.js';
 import { ZombieView } from './zombieview.js';
@@ -23,7 +23,7 @@ class App {
     this.hosting = { message: (f, m) => this.hostHears(f, m), left: id => this.playerLeft(id) }; this.net.on = this.hosting;
     this.looks = new Map(); this.crew = []; this.mode = null; this.stage.tick = (dt, f) => this.tick(dt, f);
     canTrackRoom().then(v => { this.tracks = v; this.trackNote(); });
-    $('name').value = save.get('name', ''); this.wire(); this.home();
+    $('name').value = save.get('name', ''); this.wire(); this.home(); if (this.stage.blind) ui.toast('This browser has 3D graphics turned off, so the game cannot be shown here. Try Chrome or Safari.', 8000);
     const code = new URLSearchParams(location.search).get('join'); if (/^[A-Za-z]{4}$/.test(code || '')) { $('code').value = code.toUpperCase(); ui.show('join'); }
   }
   trackNote() { $('trackNote').textContent = this.tracks ? 'This phone can track your room, so you can walk around in the game.' : isPhone() ? 'This phone cannot track a room, so you will stand in one spot and turn. Room tracking needs Chrome on an Android phone that supports ARCore.' : 'On a computer: drag to look, W A S D to walk, Space to fire, R to reload, E to board up.'; }
@@ -42,10 +42,10 @@ class App {
   dropMenu() { if (!this.menu) return; this.menu.room.dispose(); this.menu.removeFromParent(); this.menu = null; }
   leave() {
     this.dropMenu(); this.net.close(); this.survive.clear(); this.versus.clear(); this.shooter.stop(); this.sense?.stop(); this.sense = null; this.cam.stop(); this.mode = null; this.crew = []; this.looks.clear(); this.guide = null; this.playing = false; this.scanFor = null; ui.bigOff();
-    this.lock?.release?.().catch(() => {}); this.lock = null; if (document.fullscreenElement && !this.stage.renderer.xr.isPresenting) document.exitFullscreen().catch(() => {});
+    this.lock?.release?.().catch(() => {}); this.lock = null;
   }
-  /** From a tap: sound on, screen kept awake, full screen on phones. */
-  wake(full = true) { unlock(); navigator.wakeLock?.request('screen').then(l => { this.lock = l; }).catch(() => {}); if (full && isPhone()) this.fill().then(() => this.holdTurn()); }
+  /** From a tap: sound on, screen kept awake. Never goes full screen by itself. */
+  wake() { unlock(); navigator.wakeLock?.request('screen').then(l => { this.lock = l; }).catch(() => {}); }
   fill() { return document.fullscreenElement ? Promise.resolve() : Promise.resolve(document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })).catch(() => {}); }
 
   /* ---------- sideways ---------- */
@@ -57,6 +57,8 @@ class App {
     const to = this.sideways ? 'portrait' : 'landscape'; if (!this.stage.renderer.xr.isPresenting) await this.fill();
     try { await screen.orientation.lock(to); this.held = to; } catch { ui.toast('This phone would not switch by itself. Turn on auto-rotate, then turn the phone.', 5000); }
   }
+  fullLabel() { const can = isPhone() && !!document.documentElement.requestFullscreen; document.querySelectorAll('.full').forEach(b => { b.hidden = !can || this.stage.renderer.xr.isPresenting; b.textContent = document.fullscreenElement ? 'Exit full screen' : 'Full screen'; }); }
+  async full() { if (document.fullscreenElement) { this.held = null; await document.exitFullscreen().catch(() => {}); } else await this.fill(); }
   holdTurn() { if (this.held) screen.orientation?.lock?.(this.held).catch(() => {}); }
 
   wire() {
@@ -68,11 +70,12 @@ class App {
     tap('goJoin', () => this.join()); $('code').addEventListener('keydown', e => { if (e.key === 'Enter') this.join(); });
     tap('leave', () => this.home()); tap('lobbyGo', () => this.lobbyGo()); tap('share', () => this.shareLink());
     tap('mark', () => this.scanFor ? this.takeLook() : this.survive.mark()); tap('undo', () => this.survive.undo()); tap('scanDone', () => this.survive.finishScan()); tap('skip', () => this.survive.skip()); tap('scanQuit', () => this.scanFor ? this.endLook() : this.home());
-    tap('pause', () => { $('pauseText').textContent = this.net.links.size || !this.net.isHost ? 'The others keep playing while this is open.' : 'Everything is frozen until you come back.'; this.survive.frozen = !this.net.links.size && this.net.isHost; this.controls.reset(); ui.sheet('paused'); });
+    tap('pause', () => { this.fullLabel(); $('pauseText').textContent = this.net.links.size || !this.net.isHost ? 'The others keep playing while this is open.' : 'Everything is frozen until you come back.'; this.survive.frozen = !this.net.links.size && this.net.isHost; this.controls.reset(); ui.sheet('paused'); });
     tap('resume', () => { this.survive.frozen = false; ui.sheet('paused', false); }); tap('quit', () => this.home()); tap('overHome', () => this.home());
     tap('again', () => this.again()); tap('waitQuit', () => this.home()); tap('waitGo', () => this.waitGo?.());
     document.querySelectorAll('.turn').forEach(b => b.addEventListener('click', () => this.turn())); addEventListener('resize', () => this.turnLabel()); this.turnLabel();
-    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.controls.reset(); if (this.playing && this.mode === 'zombies' && !this.net.links.size && this.net.isHost) $('pause').click(); } else if (this.playing) this.wake(false); });
+    document.querySelectorAll('.full').forEach(b => b.addEventListener('click', () => this.full())); document.addEventListener('fullscreenchange', () => this.fullLabel()); this.fullLabel();
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.controls.reset(); if (this.playing && this.mode === 'zombies' && !this.net.links.size && this.net.isHost) $('pause').click(); } else if (this.playing) this.wake(); });
   }
 
   /* ---------- lobby ---------- */
@@ -87,8 +90,9 @@ class App {
   async shareLink() { const url = this.link; try { if (navigator.share) await navigator.share({ title: 'Holdout', text: 'Join my game: ' + this.net.code, url }); else { await navigator.clipboard.writeText(url); ui.toast('Link copied.'); } } catch (e) { if (e.name !== 'AbortError') ui.toast(url, 8000); } }
   async join() {
     const code = $('code').value.trim().toUpperCase(); if (!/^[A-Z]{4}$/.test(code)) { $('joinBad').textContent = 'The code is 4 letters.'; return; }
-    this.wake(); $('goJoin').disabled = true; $('joinBad').textContent = 'Connecting...';
-    try { await this.net.join(code, { message: (f, m) => this.guestHears(m), lost: why => { ui.toast(why, 6000); this.home(); } }); this.sayHi(); $('joinBad').textContent = ''; } catch (e) { $('joinBad').textContent = e.message; } finally { $('goJoin').disabled = false; }
+    const odd = [...code].filter(c => !LETTERS.includes(c)); if (odd.length) { $('joinBad').textContent = `Codes never use the letter ${odd[0]}. Look at the host's screen again.`; return; }
+    this.wake(); $('goJoin').disabled = true; const say = t => { $('joinBad').textContent = t; };
+    try { await this.net.join(code, { message: (f, m) => this.guestHears(m), lost: why => { ui.toast(why, 6000); this.home(); }, wobble: bad => ui.toast(bad ? 'Connection lost. Reconnecting...' : 'Reconnected.', bad ? 26000 : 1800), back: () => this.net.send({ t: 'hi', name: this.name }) }, say); this.sayHi(); $('joinBad').textContent = ''; } catch (e) { $('joinBad').textContent = e.message; } finally { $('goJoin').disabled = false; }
   }
   /** Keep knocking until the host answers, in case the first hello got lost. */
   sayHi(tries = 0) { if (this.mode || !this.net.up) return; if (tries > 9) { ui.toast('The host did not answer. Try joining again.', 5000); return this.home(); } this.net.send({ t: 'hi', name: this.name }); setTimeout(() => this.sayHi(tries + 1), 1500); }
@@ -109,7 +113,7 @@ class App {
   lobbyGo() { if (this.mode === 'zombies') return this.enterRoom(); this.wake(); this.net.cast({ t: 'go' }); this.playing = true; this.versus.startPlay(); this.versus.hostStart(this.crew, this.looks); }
 
   hostHears(from, m) {
-    if (m.t === 'hi' && this.crew.some(p => p.id === from)) this.net.to(from, { t: 'lobby', mode: this.mode, crew: this.crew });
+    if (m.t === 'hi' && this.crew.some(p => p.id === from)) { this.net.to(from, { t: 'lobby', mode: this.mode, crew: this.crew }); if (this.guide) this.net.to(from, { t: 'room', room: this.guide }); if (this.playing) this.net.to(from, { t: this.mode === 'versus' ? 'go' : 'play' }); }
     if (m.t === 'hi' && !this.crew.some(p => p.id === from)) {
       if (this.crew.length >= 8) return this.net.drop(from);
       let name = String(m.name || 'Player').slice(0, 12); while (this.crew.some(p => p.name === name)) name = name.slice(0, 10) + ' ' + (2 + Math.floor(Math.random() * 8));
@@ -118,14 +122,14 @@ class App {
       if (this.mode === 'zombies' && this.guide) this.net.to(from, { t: 'room', room: this.guide });
     }
     if (m.t === 'look' && Array.isArray(m.look) && m.look.length === 29 && m.look.every(Number.isFinite)) this.setLook(m.id, m.look);
-    if (m.t === 'ready') { const p = this.crew.find(q => q.id === from); if (p) { p.ready = true; p.note = 'ready'; if (this.playing) this.survive.horde?.addPlayer(from, p.name); this.tellLobby(); } }
+    if (m.t === 'ready') { const p = this.crew.find(q => q.id === from); if (p) { p.ready = true; p.note = 'ready'; if (this.playing && this.survive.horde && !this.survive.horde.players[from]) { this.survive.horde.addPlayer(from, p.name); this.net.to(from, { t: 'play' }); } this.tellLobby(); } }
     if (this.playing) (this.mode === 'zombies' ? this.survive : this.versus).hostMessage(from, m);
   }
   playerLeft(id) { const p = this.crew.find(q => q.id === id); this.crew = this.crew.filter(q => q.id !== id); this.looks.delete(id); this.survive.horde?.removePlayer(id); this.versus.duel?.removePlayer(id); if (p) ui.toast(`${p.name} left.`); this.tellLobby(); }
   guestHears(m) {
     if (m.t === 'lobby') { const first = this.mode === null; this.mode = m.mode; this.crew = m.crew; if (first) { ui.show('lobby'); if (this.mode === 'versus') this.openCamera(); } if (!$('lobby').hidden) this.drawLobby(); }
-    if (m.t === 'go') { this.playing = true; this.endLook(true); this.versus.startPlay(); }
-    if (m.t === 'room') { this.guide = m.room; $('waitTitle').textContent = 'Room scanned'; $('waitText').textContent = 'Go to the room, then tap below. You will mark its first two corners, so ask the host which ones they marked first.'; $('waitGo').hidden = false; $('waitGo').textContent = 'Enter the room'; this.waitGo = () => this.enterRoom(this.guide); ui.show('none'); ui.sheet('wait'); }
+    if (m.t === 'go' && this.versus.phase !== 'play') { this.playing = true; this.endLook(true); this.versus.startPlay(); }
+    if (m.t === 'room' && !this.guide) { this.guide = m.room; $('waitTitle').textContent = 'Room scanned'; $('waitText').textContent = 'Go to the room, then tap below. You will mark its first two corners, so ask the host which ones they marked first.'; $('waitGo').hidden = false; $('waitGo').textContent = 'Enter the room'; this.waitGo = () => this.enterRoom(this.guide); ui.show('none'); ui.sheet('wait'); }
     if (m.t === 'play') { this.playing = true; if (this.survive.phase === 'set') this.survive.startPlay(); }
     if (m.t === 's' && this.playing) { const g = this.mode === 'zombies' ? this.survive : this.versus; if (g.phase === 'play') g.receive(m.s, m.e); }
     if (m.t === 'again') { this.playing = this.mode === 'versus'; if (this.mode === 'versus') this.versus.startPlay(); else if (this.survive.phase === 'play' || this.survive.phase === 'done') { this.survive.phase = 'set'; this.readyUp(); } }
@@ -149,7 +153,7 @@ class App {
     const fail = e => { ui.toast(e.message, 9000); this.home(); };
     if (this.tracks) {
       const s = new RoomSense(this.stage, $('app')); s.onend = () => { if (this.sense === s) { this.sense = null; this.home(); } };
-      try { const go = s.start(); this.wake(false); await go; this.sense = s; this.holdTurn(); } catch (e) { console.warn(e); s.stop(); ui.toast('Room tracking would not start, so stand in one spot instead.', 5000); }
+      try { const go = s.start(); this.wake(); await go; this.sense = s; this.holdTurn(); } catch (e) { console.warn(e); s.stop(); ui.toast('Room tracking would not start, so stand in one spot instead.', 5000); }
     }
     if (!this.sense) { const s = isPhone() ? new TurnSense(this.stage, this.cam) : new DragSense(this.stage, this.cam, $('pad')); const go = s.start(); this.wake(); try { await go; this.sense = s; } catch (e) { s.stop(); return fail(e); } }
     this.survive.beginScan(guide);
