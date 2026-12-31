@@ -14,7 +14,7 @@ html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--
 h1,h2,h3{font-family:Stencil,Impact,sans-serif;font-weight:800;margin:0;line-height:.92}
 h1{font-size:clamp(72px,19vw,150px);letter-spacing:.005em;text-shadow:0 6px 40px rgba(10,2,2,.7)}
 h2{font-size:clamp(44px,9vw,68px)}h3{font-size:26px}
-p{margin:0}.lead{font-size:20px;line-height:1.3;max-width:34em;text-wrap:balance}.note{font-size:16px;color:var(--dim);max-width:40em}.bad{color:#ffb09c}
+p{margin:0}.lead{font-size:20px;line-height:1.3;max-width:34em;text-wrap:balance}.note{font-size:16px;color:var(--dim);max-width:40em}.bad{color:#ffb09c}a{color:var(--ember)}
 button,input{font:600 19px/1.1 Barlow,"Arial Narrow",sans-serif;color:inherit}
 button{min-height:50px;padding:12px 20px;border:0;border-radius:4px;background:rgba(243,231,211,.17);color:var(--bone);cursor:pointer;touch-action:manipulation}
 button:active{transform:translateY(1px)}button:disabled{opacity:.45}

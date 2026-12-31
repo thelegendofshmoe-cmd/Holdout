@@ -14,7 +14,7 @@ const SERVICES = [
   ['peer', 'wss://0.peerjs.com:443/peerjs'],
 ];
 /** ?test=1883,9000 swaps in test services running on this computer. */
-function services() {
+export function services() {
   const t = new URLSearchParams(location.search).get('test')?.match(/^\d+(,\d+)*$/);
   return t ? t[0].split(',').map((p, i) => i ? ['peer', `ws://localhost:${p}/peerjs`] : ['mqtt', `ws://localhost:${p}/mqtt`]) : SERVICES;
 }
@@ -69,12 +69,12 @@ class PeerBox extends Box {
 
 export class Mail {
   /** `me` is this phone's address in the room, `got(note)` hears every note once. */
-  static async open(code, me, got) {
+  static async open(code, me, got, list = services()) {
     const m = new Mail(), base = await crypto.subtle.importKey('raw', enc.encode(code), 'PBKDF2', false, ['deriveBits']);
     const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode('holdout-v2'), iterations: 120000 }, base, 384));
     m.key = await crypto.subtle.importKey('raw', bits.slice(16), 'AES-GCM', false, ['encrypt', 'decrypt']);
     m.me = me; m.seen = new Set(); m.got = got;
-    m.boxes = services().map(([kind, url]) => new (kind === 'mqtt' ? MqttBox : PeerBox)(url, 'holdout' + hex(bits.slice(0, 16)), me, t => m.unpack(t)));
+    m.boxes = list.map(([kind, url]) => new (kind === 'mqtt' ? MqttBox : PeerBox)(url, 'holdout' + hex(bits.slice(0, 16)), me, t => m.unpack(t)));
     m.boxes.forEach(b => { b.onready = () => m.onready?.(); });
     m.wakeUp = () => { if (!document.hidden) m.boxes.forEach(b => b.refresh()); }; document.addEventListener('visibilitychange', m.wakeUp); addEventListener('online', m.wakeUp);
     return m;

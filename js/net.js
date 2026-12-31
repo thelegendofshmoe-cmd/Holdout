@@ -4,7 +4,7 @@ import { Mail, newId } from './mail.js';
 
 // Left out because they are easy to mix up when read off a screen: B I L O Q S Z G
 export const LETTERS = 'ACDEFHJKMNPRTUVWXY';
-const ICE = [
+export const ICE = [
   { urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] },
   { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' },
 ];
