@@ -75,8 +75,10 @@ class App {
   async join() {
     const code = $('code').value.trim().toUpperCase(); if (!/^[A-Z]{4}$/.test(code)) { $('joinBad').textContent = 'The code is 4 letters.'; return; }
     this.wake(); $('goJoin').disabled = true; $('joinBad').textContent = 'Connecting...';
-    try { await this.net.join(code, { message: (f, m) => this.guestHears(m), lost: why => { ui.toast(why, 6000); this.home(); } }); this.net.send({ t: 'hi', name: this.name }); $('joinBad').textContent = ''; } catch (e) { $('joinBad').textContent = e.message; } finally { $('goJoin').disabled = false; }
+    try { await this.net.join(code, { message: (f, m) => this.guestHears(m), lost: why => { ui.toast(why, 6000); this.home(); } }); this.sayHi(); $('joinBad').textContent = ''; } catch (e) { $('joinBad').textContent = e.message; } finally { $('goJoin').disabled = false; }
   }
+  /** Keep knocking until the host answers, in case the first hello got lost. */
+  sayHi(tries = 0) { if (this.mode || !this.net.up) return; if (tries > 9) { ui.toast('The host did not answer. Try joining again.', 5000); return this.home(); } this.net.send({ t: 'hi', name: this.name }); setTimeout(() => this.sayHi(tries + 1), 1500); }
   async openCamera() { this.dropMenu(); this.eyes.load(); try { await this.cam.start(); } catch (e) { ui.toast(e.message, 8000); } if (this.mode) this.drawLobby(); }
   drawLobby() {
     const host = this.net.isHost, v = this.mode === 'versus', n = this.crew.length;
@@ -94,6 +96,7 @@ class App {
   lobbyGo() { if (this.mode === 'zombies') return this.enterRoom(); this.wake(); this.net.cast({ t: 'go' }); this.playing = true; this.versus.startPlay(); this.versus.hostStart(this.crew, this.looks); }
 
   hostHears(from, m) {
+    if (m.t === 'hi' && this.crew.some(p => p.id === from)) this.net.to(from, { t: 'lobby', mode: this.mode, crew: this.crew });
     if (m.t === 'hi' && !this.crew.some(p => p.id === from)) {
       if (this.crew.length >= 8) return this.net.drop(from);
       let name = String(m.name || 'Player').slice(0, 12); while (this.crew.some(p => p.name === name)) name = name.slice(0, 10) + ' ' + (2 + Math.floor(Math.random() * 8));
