@@ -21,7 +21,7 @@ button:active{transform:translateY(1px)}button:disabled{opacity:.45}
 button.hot{background:var(--red);color:#fff}button.quiet{background:rgba(20,6,6,.45)}
 :focus-visible{outline:3px solid var(--ember);outline-offset:2px}
 
-.screen{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;gap:16px;padding:calc(20px + var(--t)) calc(22px + var(--r)) calc(24px + var(--b)) calc(22px + var(--l));background:linear-gradient(to top,rgba(24,7,6,.96) 12%,rgba(24,7,6,.72) 48%,rgba(24,7,6,0) 82%);overflow-y:auto}
+.screen{position:absolute;inset:0;display:flex;flex-direction:column;gap:16px;padding:calc(20px + var(--t)) calc(22px + var(--r)) calc(24px + var(--b)) calc(22px + var(--l));background:linear-gradient(to top,rgba(24,7,6,.96) 12%,rgba(24,7,6,.72) 48%,rgba(24,7,6,0) 82%);overflow-y:auto}
 .screen>*{flex:none}.screen>:first-child{margin-top:auto}
 .picks{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:12px;max-width:820px}
 .big{text-align:left;padding:16px 18px;background:rgba(243,231,211,.15)}
@@ -79,11 +79,12 @@ ul,ol{list-style:none;margin:0;padding:0;width:100%}
 #fix{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(112px + var(--b));background:#8d5a30;min-height:58px;white-space:nowrap;box-shadow:0 2px 14px rgba(0,0,0,.5)}
 @media(orientation:portrait){.vitals{bottom:calc(136px + var(--b));left:calc(20px + var(--l));transform:none;width:130px}.fire{width:98px;height:98px}#fix{bottom:calc(214px + var(--b))}}
 
-.sheet{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:center;align-items:center;gap:14px;text-align:center;padding:calc(20px + var(--t)) 18px calc(20px + var(--b));background:rgba(24,7,6,.86);overflow-y:auto}.sheet .stack{justify-content:center}
+.sheet{position:absolute;inset:0;display:flex;flex-direction:column;justify-content:safe center;align-items:center;gap:14px;text-align:center;padding:calc(20px + var(--t)) 18px calc(20px + var(--b));background:rgba(24,7,6,.86);overflow-y:auto}.sheet .stack{justify-content:center}
 .deal{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:12px;width:min(720px,100%)}
 .deal button{text-align:left;padding:18px;background:var(--bone);color:#2a0f0c;min-height:92px}.deal b{display:block;font:800 29px/1 Stencil,Impact,sans-serif;margin-bottom:6px}.deal span{font-weight:400;font-size:18px;line-height:1.25;display:block}
 .deal button:first-child{background:#ffd7a0}
 #ranks{width:min(420px,100%)}#ranks li{display:flex;justify-content:space-between;gap:12px;padding:8px 2px;border-bottom:1px solid rgba(243,231,211,.25);font-size:21px;font-weight:600}
 #toast{position:absolute;left:50%;top:calc(90px + var(--t));transform:translateX(-50%);width:max-content;max-width:min(88%,460px);background:var(--bone);color:#2a0f0c;font-weight:600;padding:12px 18px;border-radius:4px;opacity:0;pointer-events:none;transition:opacity .2s}#toast.on{opacity:1}
 @media(max-height:480px){h1{font-size:76px}h2{font-size:42px}.screen{gap:10px;padding-top:12px;padding-bottom:12px}.big b{font-size:29px}.big{padding:10px 16px}.lead{font-size:18px}.code{font-size:64px}#qr svg{width:104px;height:104px}.cols{align-items:start}.note{font-size:15px}}
+@media(max-height:345px){h1{font-size:50px}.big b{font-size:25px}.big span{font-size:16px}.big{padding:8px 14px}.screen{gap:8px}}
 @media(prefers-reduced-motion:reduce){*{transition:none!important}}

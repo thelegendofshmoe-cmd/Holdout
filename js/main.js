@@ -45,7 +45,19 @@ class App {
     this.lock?.release?.().catch(() => {}); this.lock = null; if (document.fullscreenElement && !this.stage.renderer.xr.isPresenting) document.exitFullscreen().catch(() => {});
   }
   /** From a tap: sound on, screen kept awake, full screen on phones. */
-  wake(full = true) { unlock(); navigator.wakeLock?.request('screen').then(l => { this.lock = l; }).catch(() => {}); if (full && isPhone()) document.documentElement.requestFullscreen?.({ navigationUI: 'hide' }).catch(() => {}); }
+  wake(full = true) { unlock(); navigator.wakeLock?.request('screen').then(l => { this.lock = l; }).catch(() => {}); if (full && isPhone()) this.fill().then(() => this.holdTurn()); }
+  fill() { return document.fullscreenElement ? Promise.resolve() : Promise.resolve(document.documentElement.requestFullscreen?.({ navigationUI: 'hide' })).catch(() => {}); }
+
+  /* ---------- sideways ---------- */
+  // Turning the phone always works when auto-rotate is on. This button is for when it is off.
+  // Browsers only allow it in full screen, and iPhones do not allow it at all, so there it stays hidden.
+  get sideways() { return innerWidth > innerHeight; }
+  turnLabel() { const can = isPhone() && !!screen.orientation?.lock && !!document.documentElement.requestFullscreen; document.querySelectorAll('.turn').forEach(b => { b.hidden = !can; b.textContent = this.sideways ? 'Turn upright' : 'Turn sideways'; }); }
+  async turn() {
+    const to = this.sideways ? 'portrait' : 'landscape'; if (!this.stage.renderer.xr.isPresenting) await this.fill();
+    try { await screen.orientation.lock(to); this.held = to; } catch { ui.toast('This phone would not switch by itself. Turn on auto-rotate, then turn the phone.', 5000); }
+  }
+  holdTurn() { if (this.held) screen.orientation?.lock?.(this.held).catch(() => {}); }
 
   wire() {
     const tap = (id, f) => $(id).addEventListener('click', () => { unlock(); f(); });
@@ -59,6 +71,7 @@ class App {
     tap('pause', () => { $('pauseText').textContent = this.net.links.size || !this.net.isHost ? 'The others keep playing while this is open.' : 'Everything is frozen until you come back.'; this.survive.frozen = !this.net.links.size && this.net.isHost; this.controls.reset(); ui.sheet('paused'); });
     tap('resume', () => { this.survive.frozen = false; ui.sheet('paused', false); }); tap('quit', () => this.home()); tap('overHome', () => this.home());
     tap('again', () => this.again()); tap('waitQuit', () => this.home()); tap('waitGo', () => this.waitGo?.());
+    document.querySelectorAll('.turn').forEach(b => b.addEventListener('click', () => this.turn())); addEventListener('resize', () => this.turnLabel()); this.turnLabel();
     document.addEventListener('visibilitychange', () => { if (document.hidden) { this.controls.reset(); if (this.playing && this.mode === 'zombies' && !this.net.links.size && this.net.isHost) $('pause').click(); } else if (this.playing) this.wake(false); });
   }
 
@@ -136,7 +149,7 @@ class App {
     const fail = e => { ui.toast(e.message, 9000); this.home(); };
     if (this.tracks) {
       const s = new RoomSense(this.stage, $('app')); s.onend = () => { if (this.sense === s) { this.sense = null; this.home(); } };
-      try { const go = s.start(); this.wake(false); await go; this.sense = s; } catch (e) { console.warn(e); s.stop(); ui.toast('Room tracking would not start, so stand in one spot instead.', 5000); }
+      try { const go = s.start(); this.wake(false); await go; this.sense = s; this.holdTurn(); } catch (e) { console.warn(e); s.stop(); ui.toast('Room tracking would not start, so stand in one spot instead.', 5000); }
     }
     if (!this.sense) { const s = isPhone() ? new TurnSense(this.stage, this.cam) : new DragSense(this.stage, this.cam, $('pad')); const go = s.start(); this.wake(); try { await go; this.sense = s; } catch (e) { s.stop(); return fail(e); } }
     this.survive.beginScan(guide);

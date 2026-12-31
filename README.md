@@ -24,6 +24,7 @@ The camera only works on an `https` address, so opening `index.html` from a fold
 
 ## Good to know
 
+- Play upright or sideways, and turn the phone any time. If auto-rotate is off, use the **Turn sideways** button on the home or pause screen (Android).
 - Camera pictures never leave the phone. Finding people happens on the phone itself.
 - Phones link directly to each other. A free service (PeerJS) only introduces them, using the 4-letter code. Same Wi-Fi works best.
 - Friends in Zombies must mark the **same first two corners in the same order** as the host. That is what puts the zombies in the same spot for everyone.

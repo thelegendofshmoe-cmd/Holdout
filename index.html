@@ -24,7 +24,7 @@
       <button class="big" data-go="zombies"><b>Zombies</b><span>Scan your room, then survive what breaks in</span></button>
       <button class="big" data-go="versus"><b>Versus</b><span>Phone against phone. They know when you hit them</span></button>
     </div>
-    <div class="row"><label class="field">Your name <input id="name" maxlength="12" autocomplete="off" autocapitalize="words"></label><button data-go="join">Join a friend</button></div>
+    <div class="row"><label class="field">Your name <input id="name" maxlength="12" autocomplete="off" autocapitalize="words"></label><button data-go="join">Join a friend</button><button class="turn" hidden></button></div>
     <p class="note" id="best"></p>
   </section>
 
@@ -78,7 +78,7 @@
   </section>
 
   <section class="sheet" id="cards" hidden><h2 id="cardsTitle"></h2><p class="lead">Pick one before the next wave.</p><div class="deal" id="deal"></div></section>
-  <section class="sheet" id="paused" hidden><h2>Paused?</h2><p class="lead" id="pauseText"></p><div class="stack"><button class="hot" id="resume">Keep playing</button><button class="quiet" id="quit">Leave the game</button></div></section>
+  <section class="sheet" id="paused" hidden><h2>Paused?</h2><p class="lead" id="pauseText"></p><div class="stack"><button class="hot" id="resume">Keep playing</button><button class="turn" hidden></button><button class="quiet" id="quit">Leave the game</button></div></section>
   <section class="sheet" id="over" hidden><h2 id="overTitle"></h2><p class="lead" id="overText"></p><ol id="ranks"></ol><div class="stack"><button class="hot" id="again">Play again</button><button class="quiet" id="overHome">Home</button></div></section>
   <section class="sheet" id="wait" hidden><h2 id="waitTitle"></h2><p class="lead" id="waitText"></p><div class="stack"><button class="hot" id="waitGo"></button><button class="quiet" id="waitQuit">Leave</button></div></section>
   <div id="toast" role="status"></div>
