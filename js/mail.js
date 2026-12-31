@@ -7,16 +7,17 @@ const hex = b => [...b].map(v => v.toString(16).padStart(2, '0')).join('');
 export const newId = () => hex(crypto.getRandomValues(new Uint8Array(6)));
 
 const SERVICES = [
+  ['ntfy', 'https://ntfy.sh'],
+  ['swarm', 'wss://tracker.openwebtorrent.com'],
+  ['swarm', 'wss://tracker.webtorrent.dev'],
   ['mqtt', 'wss://broker.emqx.io:8084/mqtt'],
   ['mqtt', 'wss://broker.hivemq.com:8884/mqtt'],
-  ['mqtt', 'wss://mqtt.eclipseprojects.io:443/mqtt'],
-  ['mqtt', 'wss://test.mosquitto.org:8081/mqtt'],
-  ['peer', 'wss://0.peerjs.com:443/peerjs'],
+  ['peer', 'wss://0.peerjs.com/peerjs'],
 ];
-/** ?test=1883,9000 swaps in test services running on this computer. */
+/** ?test=mqtt:1885,peer:9000 swaps in test services running on this computer. */
 export function services() {
-  const t = new URLSearchParams(location.search).get('test')?.match(/^\d+(,\d+)*$/);
-  return t ? t[0].split(',').map((p, i) => i ? ['peer', `ws://localhost:${p}/peerjs`] : ['mqtt', `ws://localhost:${p}/mqtt`]) : SERVICES;
+  const t = new URLSearchParams(location.search).get('test'); if (!/^(\w+:\d+,?)+$/.test(t || '')) return SERVICES;
+  return t.split(',').map(v => v.split(':')).map(([k, p]) => [k, { mqtt: `ws://localhost:${p}/mqtt`, peer: `ws://localhost:${p}/peerjs`, swarm: `ws://localhost:${p}`, ntfy: `http://localhost:${p}` }[k]]);
 }
 
 /** One connection that keeps coming back until it is closed. */
@@ -63,9 +64,28 @@ class PeerBox extends Box {
   socket() { this.token ||= newId(); return new WebSocket(`${this.url}?key=peerjs&id=${this.room}-${this.me}&token=${this.token}&version=1.5.5`); }
   hello() {}
   ping() { if (this.s?.readyState === 1) this.s.send('{"type":"HEARTBEAT"}'); }
-  post(to, text) { if (this.open) this.s.send(JSON.stringify({ type: 'OFFER', dst: `${this.room}-${to}`, payload: { text } })); }
-  read(data) { const m = JSON.parse(data); if (m.type === 'OPEN') this.ready(); if (m.type === 'ID-TAKEN') this.s.close(); if (m.type === 'OFFER') this.got(m.payload.text); }
+  post(to, text) { if (this.open) this.s.send(JSON.stringify({ type: 'OFFER', dst: `${this.room}-${to}`, payload: { sdp: { type: 'offer', sdp: text }, type: 'data', connectionId: 'dc_' + newId(), label: 'game', reliable: true, serialization: 'json', browser: 'chrome' } })); }
+  read(data) { const m = JSON.parse(data); if (m.type === 'OPEN') this.ready(); if (m.type === 'ID-TAKEN') this.s.close(); if (m.type === 'OFFER') this.got(m.payload.sdp.sdp); }
 }
+
+/** ntfy.sh: post a note to a topic, listen to a topic. Keeps notes for a while, so a phone that was asleep still gets them. */
+class NtfyBox extends Box {
+  socket() { return new WebSocket(`${this.url.replace('http', 'ws')}/${this.room}-${this.me}/ws?since=20s`); }
+  hello() {}
+  ping() {}
+  post(to, text) { if (this.open) fetch(`${this.url}/${this.room}-${to}`, { method: 'POST', body: text }).catch(() => {}); }
+  read(data) { const m = JSON.parse(data); if (m.event === 'open') this.ready(); if (m.event === 'message') this.got(m.message); }
+}
+/** WebTorrent trackers: made for introducing browsers to each other. Everyone in the room gets each note. */
+class SwarmBox extends Box {
+  socket() { this.myId ||= newId().padEnd(20, '0'); return new WebSocket(this.url); }
+  call(extra) { if (this.s?.readyState === 1) this.s.send(JSON.stringify({ action: 'announce', info_hash: this.room.slice(-20), peer_id: this.myId, uploaded: 0, downloaded: 0, left: 1, ...extra })); }
+  hello() { this.call({ event: 'started', numwant: 0, offers: [] }); }
+  ping() { if (Date.now() - (this.pinged || 0) > 25000) { this.pinged = Date.now(); this.call({ numwant: 0, offers: [] }); } }
+  post(to, text) { if (this.open) this.call({ numwant: 8, offers: Array.from({ length: 8 }, () => ({ offer_id: newId().padEnd(20, '0'), offer: { type: 'offer', sdp: text } })) }); }
+  read(data) { const m = JSON.parse(data); if (m.info_hash && !this.open && !m['failure reason']) this.ready(); if (m.offer) this.got(m.offer.sdp); }
+}
+const KINDS = { ntfy: NtfyBox, swarm: SwarmBox, mqtt: MqttBox, peer: PeerBox };
 
 export class Mail {
   /** `me` is this phone's address in the room, `got(note)` hears every note once. */
@@ -74,14 +94,14 @@ export class Mail {
     const bits = new Uint8Array(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode('holdout-v2'), iterations: 120000 }, base, 384));
     m.key = await crypto.subtle.importKey('raw', bits.slice(16), 'AES-GCM', false, ['encrypt', 'decrypt']);
     m.me = me; m.seen = new Set(); m.got = got;
-    m.boxes = list.map(([kind, url]) => new (kind === 'mqtt' ? MqttBox : PeerBox)(url, 'holdout' + hex(bits.slice(0, 16)), me, t => m.unpack(t)));
+    m.boxes = list.map(([kind, url]) => new KINDS[kind](url, 'holdout' + hex(bits.slice(0, 16)), me, t => m.unpack(t)));
     m.boxes.forEach(b => { b.onready = () => m.onready?.(); });
     m.wakeUp = () => { if (!document.hidden) m.boxes.forEach(b => b.refresh()); }; document.addEventListener('visibilitychange', m.wakeUp); addEventListener('online', m.wakeUp);
     return m;
   }
   get up() { return this.boxes.filter(b => b.open).length; }
   async send(to, note) {
-    const iv = crypto.getRandomValues(new Uint8Array(12)), body = enc.encode(JSON.stringify({ ...note, from: this.me, id: newId() }));
+    const iv = crypto.getRandomValues(new Uint8Array(12)), body = enc.encode(JSON.stringify({ ...note, to, from: this.me, id: newId() }));
     const out = new Uint8Array([...iv, ...new Uint8Array(await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, this.key, body))]);
     let s = ''; for (const v of out) s += String.fromCharCode(v); const text = btoa(s);
     this.boxes?.forEach(b => b.post(to, text));
@@ -90,7 +110,7 @@ export class Mail {
     try {
       const raw = Uint8Array.from(atob(text), c => c.charCodeAt(0));
       const n = JSON.parse(dec.decode(await crypto.subtle.decrypt({ name: 'AES-GCM', iv: raw.slice(0, 12) }, this.key, raw.slice(12))));
-      if (this.seen.has(n.id) || this.shut) return; this.seen.add(n.id); // the same note arrives once per service
+      if (n.to !== this.me || this.seen.has(n.id) || this.shut) return; this.seen.add(n.id); // the same note arrives once per service
       this.got(n);
     } catch { /* someone else's noise */ }
   }

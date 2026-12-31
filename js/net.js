@@ -6,7 +6,7 @@ import { Mail, newId } from './mail.js';
 export const LETTERS = 'ACDEFHJKMNPRTUVWXY';
 export const ICE = [
   { urls: ['stun:stun.l.google.com:19302', 'stun:stun.cloudflare.com:3478'] },
-  { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478'], username: 'peerjs', credential: 'peerjsp' },
+  { urls: ['turn:eu-0.turn.peerjs.com:3478', 'turn:us-0.turn.peerjs.com:3478', 'turn:eu-0.turn.peerjs.com:3478?transport=tcp'], username: 'peerjs', credential: 'peerjsp' },
 ];
 const QUIET = 7000;      // no word for this long means the link is broken
 const PATIENCE = 25000;  // how long to keep trying to get it back

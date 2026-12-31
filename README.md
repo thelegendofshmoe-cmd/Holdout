@@ -26,7 +26,7 @@ The camera only works on an `https` address, so opening `index.html` from a fold
 
 - Play upright or sideways, and turn the phone any time. If auto-rotate is off, use the **Turn sideways** button on the home or pause screen (Android).
 - Camera pictures never leave the phone. Finding people happens on the phone itself.
-- Phones link directly to each other. Five free public services are tried at once just to introduce them, using the 4-letter code, and those notes are encrypted. Same Wi-Fi works best. A dropped link reconnects by itself.
+- Phones link directly to each other. Several free public services are tried at once just to introduce them, using the 4-letter code, and those notes are encrypted. Same Wi-Fi works best. A dropped link reconnects by itself.
 - Friends in Zombies must mark the **same first two corners in the same order** as the host. That is what puts the zombies in the same spot for everyone.
 - Versus with 3 or more people tells players apart by their clothes, so wear different colours.
 - Furniture does not hide zombies yet.
