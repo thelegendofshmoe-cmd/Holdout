@@ -1,0 +1,89 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Holdout</title>
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="description" content="Your phone is the gun. Hold your own room against zombies, or play phone against phone.">
+<meta name="theme-color" content="#1b0b0a">
+<meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
+<link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="stylesheet" href="css/style.css">
+</head>
+<body>
+<video id="cam" playsinline muted hidden></video>
+<canvas id="view"></canvas>
+
+<div id="app">
+  <div id="pad"></div>
+
+  <section class="screen" id="home">
+    <h1>Holdout</h1>
+    <p class="lead">Your phone is the gun. Your room is the map.</p>
+    <div class="picks">
+      <button class="big" data-go="zombies"><b>Zombies</b><span>Scan your room, then survive what breaks in</span></button>
+      <button class="big" data-go="versus"><b>Versus</b><span>Phone against phone. They know when you hit them</span></button>
+    </div>
+    <div class="row"><label class="field">Your name <input id="name" maxlength="12" autocomplete="off" autocapitalize="words"></label><button data-go="join">Join a friend</button></div>
+    <p class="note" id="best"></p>
+  </section>
+
+  <section class="screen" id="zombies" hidden>
+    <h2>Zombies</h2>
+    <p id="trackNote" class="lead"></p>
+    <div class="stack"><button class="hot" id="solo">Play solo</button><button id="hostZ">Play with friends</button><button class="quiet" data-go="home">Back</button></div>
+    <p class="note">Clear the floor first. Watch your step, not just the screen.</p>
+  </section>
+
+  <section class="screen" id="versus" hidden>
+    <h2>Versus</h2>
+    <p class="lead">The camera spots people. Aim at another player and fire, and their phone takes the hit. Walls block shots, because the camera cannot see through them.</p>
+    <div class="stack"><button class="hot" id="hostV">Start a match</button><button id="warm">Try it alone</button><button class="quiet" data-go="home">Back</button></div>
+    <p class="note">Play only with people who are in on it, somewhere private. No running near stairs or roads.</p>
+  </section>
+
+  <section class="screen" id="join" hidden>
+    <h2>Join a friend</h2>
+    <label class="field tall">The 4 letters on their phone <input id="code" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" placeholder="ABCD"></label>
+    <div class="stack"><button class="hot" id="goJoin">Join</button><button class="quiet" data-go="home">Back</button></div>
+    <p class="note bad" id="joinBad" role="alert"></p>
+  </section>
+
+  <section class="screen" id="lobby" hidden>
+    <div class="cols">
+      <div><p class="lead" id="lobbyMode"></p><div class="code" id="lobbyCode"></div><div id="qr"></div><button id="share">Send the link</button></div>
+      <div><h3>Players</h3><ul id="crew"></ul><p class="note" id="lobbyNote"></p><div class="stack"><button class="hot" id="lobbyGo"></button><button class="quiet" id="leave">Leave</button></div></div>
+    </div>
+  </section>
+
+  <section id="scan" hidden>
+    <div class="tip"><b id="scanTitle"></b><span id="scanText"></span></div>
+    <i class="dot"></i>
+    <div class="bar"><button class="quiet" id="scanQuit">Quit</button><button id="undo">Undo</button><button class="hot" id="mark">Mark corner</button><button id="scanDone">Done</button></div>
+    <button class="skip" id="skip"></button>
+  </section>
+
+  <section id="hud" hidden>
+    <div id="hurt"></div><div id="scope"></div>
+    <div id="cross"><i></i><i></i><i></i><i></i></div><div id="hitmark"><i></i><i></i><i></i><i></i></div>
+    <div id="threats"></div><div id="boxes"></div>
+    <div class="top"><div id="headline"><b></b><span></span></div><div id="score"></div><button id="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M7 4h4v16H7zM13 4h4v16h-4z"/></svg></button></div>
+    <div id="feed"></div><div id="big"></div>
+    <div class="vitals"><div id="hp"><i></i></div><div class="nums"><span id="hpNum"></span><span id="ammo"></span></div></div>
+    <button id="fix" hidden>Hold to board up</button>
+    <button class="pad aim" id="aim" aria-label="Aim"><svg viewBox="0 0 24 24"><path d="M12 2v5M12 17v5M2 12h5M17 12h5" stroke="currentColor" stroke-width="2.2" fill="none"/><circle cx="12" cy="12" r="6" fill="none" stroke="currentColor" stroke-width="2.2"/></svg></button>
+    <button class="pad fire" id="fire" aria-label="Fire"><svg viewBox="0 0 24 24"><path d="M9 21V10c0-3 1.500-6 3-8 1.500 2 3 5 3 8v11z"/></svg></button>
+    <button class="pad load" id="reload" aria-label="Reload"><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.300-5.200" fill="none" stroke="currentColor" stroke-width="2.400"/><path d="M20 2v7h-7z"/></svg></button>
+    <button class="pad gun" id="swap"></button>
+  </section>
+
+  <section class="sheet" id="cards" hidden><h2 id="cardsTitle"></h2><p class="lead">Pick one before the next wave.</p><div class="deal" id="deal"></div></section>
+  <section class="sheet" id="paused" hidden><h2>Paused?</h2><p class="lead" id="pauseText"></p><div class="stack"><button class="hot" id="resume">Keep playing</button><button class="quiet" id="quit">Leave the game</button></div></section>
+  <section class="sheet" id="over" hidden><h2 id="overTitle"></h2><p class="lead" id="overText"></p><ol id="ranks"></ol><div class="stack"><button class="hot" id="again">Play again</button><button class="quiet" id="overHome">Home</button></div></section>
+  <section class="sheet" id="wait" hidden><h2 id="waitTitle"></h2><p class="lead" id="waitText"></p><div class="stack"><button class="hot" id="waitGo"></button><button class="quiet" id="waitQuit">Leave</button></div></section>
+  <div id="toast" role="status"></div>
+</div>
+<script src="vendor/peerjs.min.js"></script>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
