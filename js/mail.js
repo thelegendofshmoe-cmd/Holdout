@@ -65,7 +65,7 @@ class PeerBox extends Box {
   hello() {}
   ping() { if (this.s?.readyState === 1) this.s.send('{"type":"HEARTBEAT"}'); }
   post(to, text) { if (this.open) this.s.send(JSON.stringify({ type: 'OFFER', dst: `${this.room}-${to}`, payload: { sdp: { type: 'offer', sdp: text }, type: 'data', connectionId: 'dc_' + newId(), label: 'game', reliable: true, serialization: 'json', browser: 'chrome' } })); }
-  read(data) { const m = JSON.parse(data); if (m.type === 'OPEN') this.ready(); if (m.type === 'ID-TAKEN') this.s.close(); if (m.type === 'OFFER') this.got(m.payload.sdp.sdp); }
+  read(data) { const m = JSON.parse(data); if (m.type === 'OPEN') this.ready(); if (m.type === 'ID-TAKEN') this.s.close(); if (m.type === 'OFFER') this.got(m.payload.sdp.sdp); else if (m.type !== 'OPEN') this.said = 'said ' + m.type + ' ' + (m.payload?.msg || ''); }
 }
 
 /** ntfy.sh: post a note to a topic, listen to a topic. Keeps notes for a while, so a phone that was asleep still gets them. */
@@ -73,7 +73,7 @@ class NtfyBox extends Box {
   socket() { return new WebSocket(`${this.url.replace('http', 'ws')}/${this.room}-${this.me}/ws?since=20s`); }
   hello() {}
   ping() {}
-  post(to, text) { if (this.open) fetch(`${this.url}/${this.room}-${to}`, { method: 'POST', body: text }).catch(() => {}); }
+  post(to, text) { if (this.open) fetch(`${this.url}/${this.room}-${to}`, { method: 'POST', body: text }).then(q => { if (!q.ok) this.said = 'said ' + q.status; }, e => { this.said = e.message; }); }
   read(data) { const m = JSON.parse(data); if (m.event === 'open') this.ready(); if (m.event === 'message') this.got(m.message); }
 }
 /** WebTorrent trackers: made for introducing browsers to each other. Everyone in the room gets each note. */
@@ -83,7 +83,7 @@ class SwarmBox extends Box {
   hello() { this.call({ event: 'started', numwant: 0, offers: [] }); }
   ping() { if (Date.now() - (this.pinged || 0) > 25000) { this.pinged = Date.now(); this.call({ numwant: 0, offers: [] }); } }
   post(to, text) { if (this.open) this.call({ numwant: 8, offers: Array.from({ length: 8 }, () => ({ offer_id: newId().padEnd(20, '0'), offer: { type: 'offer', sdp: text } })) }); }
-  read(data) { const m = JSON.parse(data); if (m.info_hash && !this.open && !m['failure reason']) this.ready(); if (m.offer) this.got(m.offer.sdp); }
+  read(data) { const m = JSON.parse(data); if (m.info_hash && !this.open && !m['failure reason']) this.ready(); if (m.offer) this.got(m.offer.sdp); if (m['failure reason']) this.said = 'said ' + m['failure reason']; else if (m.complete !== undefined) this.said = `${m.complete + m.incomplete} in room`; }
 }
 const KINDS = { ntfy: NtfyBox, swarm: SwarmBox, mqtt: MqttBox, peer: PeerBox };
 

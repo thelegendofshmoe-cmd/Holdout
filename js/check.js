@@ -12,7 +12,7 @@ async function service(s) {
   const start = Date.now(); while (Date.now() - start < 10000 && !(a.up && b.up)) await wait(100);
   let r;
   if (!a.up || !b.up) r = done(false, 'Cannot reach it');
-  else { const pad = 'x'.repeat(1500); for (let i = 0; i < 3 && !r; i++) { b.send('host', { k: 'test', pad }); r = await Promise.race([heard, wait(1800)]); } r = r ? done(true, `Works, ${Date.now() - t} ms`) : done(false, 'Connects, but loses notes'); }
+  else { const pad = 'x'.repeat(1500); for (let i = 0; i < 3 && !r; i++) { b.send('host', { k: 'test', pad }); r = await Promise.race([heard, wait(1800)]); } r = r ? done(true, `Works, ${Date.now() - t} ms`) : done(false, 'Connects, but loses notes' + (b.boxes[0].said ? ` (${b.boxes[0].said})` : '')); }
   a.close(); b.close(); return !!r;
 }
 /** Can two connections on this phone talk directly? */
