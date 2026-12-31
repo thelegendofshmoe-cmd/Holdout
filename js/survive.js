@@ -148,7 +148,8 @@ export class Survive {
         this.hostMessage(net.id, { t: 'pose', x: o.x, z: o.z, fix: c.fix, l: sense.walks ? null : [d.x, d.z] });
         if (!this.frozen) this.horde.update(dt);
         const ev = this.horde.drain(), s = this.horde.snapshot(); this.outbox.push(...ev);
-        this.sendIn -= dt; if (this.sendIn <= 0) { this.sendIn = .08; if (net.links.size) net.cast({ t: 's', s, e: this.outbox }); this.outbox = []; }
+        this.sendIn -= dt; if (this.sendIn <= 0 || ev.some(e => e.type === 'over')) { this.sendIn = .08; // the ending must go out at once: nothing is sent after it
+          if (net.links.size) net.cast({ t: 's', s, e: this.outbox }); this.outbox = []; }
         this.receive(s, ev);
       } else { this.sendIn -= dt; if (this.sendIn <= 0) { this.sendIn = .1; net.send({ t: 'pose', x: +o.x.toFixed(2), z: +o.z.toFixed(2), fix: c.fix, l: sense.walks ? null : [d.x, d.z] }); } }
       if (this.snap && this.phase === 'play') this.fight(dt);
