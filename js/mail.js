@@ -2,6 +2,7 @@
 // Each "box" is a different free public service. All of them are used at once, so the game
 // still connects when some are down or blocked. Notes are scrambled with a key made from the
 // 4-letter code, and only used to introduce the phones: no game data or pictures go this way.
+import { schnorr } from '../vendor/schnorr.min.js';
 const enc = new TextEncoder(), dec = new TextDecoder();
 const hex = b => [...b].map(v => v.toString(16).padStart(2, '0')).join('');
 export const newId = () => hex(crypto.getRandomValues(new Uint8Array(6)));
@@ -9,7 +10,11 @@ export const newId = () => hex(crypto.getRandomValues(new Uint8Array(6)));
 const SERVICES = [
   ['ntfy', 'https://ntfy.sh'],
   ['swarm', 'wss://tracker.openwebtorrent.com'],
-  ['swarm', 'wss://tracker.webtorrent.dev'],
+  ['nostr', 'wss://nos.lol'],
+  ['nostr', 'wss://relay.damus.io'],
+  ['nostr', 'wss://relay.primal.net'],
+  ['nostr', 'wss://nostr.mom'],
+  ['nostr', 'wss://relay.nostr.net'],
   ['mqtt', 'wss://broker.emqx.io:8084/mqtt'],
   ['mqtt', 'wss://broker.hivemq.com:8884/mqtt'],
   ['peer', 'wss://0.peerjs.com/peerjs'],
@@ -17,7 +22,7 @@ const SERVICES = [
 /** ?test=mqtt:1885,peer:9000 swaps in test services running on this computer. */
 export function services() {
   const t = new URLSearchParams(location.search).get('test'); if (!/^(\w+:\d+,?)+$/.test(t || '')) return SERVICES;
-  return t.split(',').map(v => v.split(':')).map(([k, p]) => [k, { mqtt: `ws://localhost:${p}/mqtt`, peer: `ws://localhost:${p}/peerjs`, swarm: `ws://localhost:${p}`, ntfy: `http://localhost:${p}` }[k]]);
+  return t.split(',').map(v => v.split(':')).map(([k, p]) => [k, { mqtt: `ws://localhost:${p}/mqtt`, peer: `ws://localhost:${p}/peerjs`, swarm: `ws://localhost:${p}`, nostr: `ws://localhost:${p}`, ntfy: `http://localhost:${p}` }[k]]);
 }
 
 /** One connection that keeps coming back until it is closed. */
@@ -73,7 +78,7 @@ class NtfyBox extends Box {
   socket() { return new WebSocket(`${this.url.replace('http', 'ws')}/${this.room}-${this.me}/ws?since=20s`); }
   hello() {}
   ping() {}
-  post(to, text) { if (this.open) fetch(`${this.url}/${this.room}-${to}`, { method: 'POST', body: text }).then(q => { if (!q.ok) this.said = 'said ' + q.status; }, e => { this.said = e.message; }); }
+  post(to, text) { if (this.open) fetch(`${this.url}/${this.room}-${to}`, { method: 'POST', body: text }).then(q => { if (!q.ok) this.said = 'said ' + q.status; }, () => fetch(`${this.url}/${this.room}-${to}/publish?message=${encodeURIComponent(text)}`).catch(e => { this.said = e.message; })); }
   read(data) { const m = JSON.parse(data); if (m.event === 'open') this.ready(); if (m.event === 'message') this.got(m.message); }
 }
 /** WebTorrent trackers: made for introducing browsers to each other. Everyone in the room gets each note. */
@@ -85,7 +90,20 @@ class SwarmBox extends Box {
   post(to, text) { if (this.open) this.call({ numwant: 8, offers: Array.from({ length: 8 }, () => ({ offer_id: newId().padEnd(20, '0'), offer: { type: 'offer', sdp: text } })) }); }
   read(data) { const m = JSON.parse(data); if (m.info_hash && !this.open && !m['failure reason']) this.ready(); if (m.offer) this.got(m.offer.sdp); if (m['failure reason']) this.said = 'said ' + m['failure reason']; else if (m.complete !== undefined) this.said = `${m.complete + m.incomplete} in room`; }
 }
-const KINDS = { ntfy: NtfyBox, swarm: SwarmBox, mqtt: MqttBox, peer: PeerBox };
+/** Nostr relays: every note is signed with a throwaway key, and relays pass it on without keeping it. */
+class NostrBox extends Box {
+  socket() { return new WebSocket(this.url); }
+  hello() { this.s.send(JSON.stringify(['REQ', 'holdout', { kinds: [27311], '#x': [`${this.room}-${this.me}`] }])); this.ready(); }
+  ping() {}
+  async post(to, text) {
+    if (!this.open) return; this.secret ||= crypto.getRandomValues(new Uint8Array(32)); this.pub ||= hex(schnorr.getPublicKey(this.secret));
+    const e = { pubkey: this.pub, created_at: Math.floor(Date.now() / 1000), kind: 27311, tags: [['x', `${this.room}-${to}`]], content: text };
+    const id = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode(JSON.stringify([0, e.pubkey, e.created_at, e.kind, e.tags, e.content]))));
+    if (this.s.readyState === 1) this.s.send(JSON.stringify(['EVENT', { id: hex(id), ...e, sig: hex(schnorr.sign(id, this.secret)) }]));
+  }
+  read(data) { const m = JSON.parse(data); if (m[0] === 'EVENT') this.got(m[2].content); if ((m[0] === 'OK' && !m[2]) || m[0] === 'CLOSED' || m[0] === 'NOTICE') this.said = 'said ' + String(m.at(-1)).slice(0, 60); }
+}
+const KINDS = { nostr: NostrBox, ntfy: NtfyBox, swarm: SwarmBox, mqtt: MqttBox, peer: PeerBox };
 
 export class Mail {
   /** `me` is this phone's address in the room, `got(note)` hears every note once. */
