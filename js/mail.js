@@ -8,21 +8,17 @@ const hex = b => [...b].map(v => v.toString(16).padStart(2, '0')).join('');
 export const newId = () => hex(crypto.getRandomValues(new Uint8Array(6)));
 
 const SERVICES = [
-  ['ntfy', 'https://ntfy.sh'],
   ['swarm', 'wss://tracker.openwebtorrent.com'],
   ['nostr', 'wss://nos.lol'],
   ['nostr', 'wss://relay.damus.io'],
   ['nostr', 'wss://relay.primal.net'],
   ['nostr', 'wss://nostr.mom'],
   ['nostr', 'wss://relay.nostr.net'],
-  ['mqtt', 'wss://broker.emqx.io:8084/mqtt'],
-  ['mqtt', 'wss://broker.hivemq.com:8884/mqtt'],
-  ['peer', 'wss://0.peerjs.com/peerjs'],
 ];
-/** ?test=mqtt:1885,peer:9000 swaps in test services running on this computer. */
+/** ?test=nostr:9300,swarm:9200 swaps in test services running on this computer. */
 export function services() {
   const t = new URLSearchParams(location.search).get('test'); if (!/^(\w+:\d+,?)+$/.test(t || '')) return SERVICES;
-  return t.split(',').map(v => v.split(':')).map(([k, p]) => [k, { mqtt: `ws://localhost:${p}/mqtt`, peer: `ws://localhost:${p}/peerjs`, swarm: `ws://localhost:${p}`, nostr: `ws://localhost:${p}`, ntfy: `http://localhost:${p}` }[k]]);
+  return t.split(',').map(v => v.split(':')).map(([kind, port]) => [kind, `ws://localhost:${port}`]);
 }
 
 /** One connection that keeps coming back until it is closed. */
@@ -43,44 +39,6 @@ class Box {
   close() { this.dead = true; clearTimeout(this.t); clearInterval(this.beat); this.s?.close(); }
 }
 
-/** The few parts of MQTT 3.1.1 needed to listen on one topic and post to another. */
-class MqttBox extends Box {
-  socket() { this.buf = new Uint8Array(0); return new WebSocket(this.url, 'mqtt'); }
-  str(s) { const b = enc.encode(s); return [b.length >> 8, b.length & 255, ...b]; }
-  put(type, body) { const n = []; let l = body.length; do { n.push(l % 128 | (l > 127 ? 128 : 0)); l = Math.floor(l / 128); } while (l); if (this.s?.readyState === 1) this.s.send(new Uint8Array([type, ...n, ...body])); }
-  hello() { this.put(0x10, [...this.str('MQTT'), 4, 2, 0, 30, ...this.str('ho' + newId())]); }
-  ping() { this.put(0xc0, []); }
-  post(to, text) { if (this.open) this.put(0x30, [...this.str(`${this.room}/${to}`), ...enc.encode(text)]); }
-  read(data) {
-    const all = new Uint8Array(this.buf.length + data.byteLength); all.set(this.buf); all.set(new Uint8Array(data), this.buf.length); let at = 0;
-    for (;;) { // packets can arrive glued together or in pieces
-      let len = 0, mul = 1, i = at + 1, b;
-      do { if (i >= all.length) { this.buf = all.slice(at); return; } b = all[i++]; len += (b & 127) * mul; mul *= 128; } while (b & 128);
-      if (i + len > all.length) { this.buf = all.slice(at); return; }
-      const kind = all[at] >> 4, body = all.slice(i, i + len); at = i + len;
-      if (kind === 2) { if (body[1]) this.s.close(); else this.put(0x82, [0, 1, ...this.str(`${this.room}/${this.me}`), 0]); }
-      if (kind === 9) this.ready();
-      if (kind === 3) this.got(dec.decode(body.slice(2 + (body[0] << 8 | body[1]))));
-    }
-  }
-}
-/** The PeerJS server, spoken to directly. */
-class PeerBox extends Box {
-  socket() { this.token ||= newId(); return new WebSocket(`${this.url}?key=peerjs&id=${this.room}-${this.me}&token=${this.token}&version=1.5.5`); }
-  hello() {}
-  ping() { if (this.s?.readyState === 1) this.s.send('{"type":"HEARTBEAT"}'); }
-  post(to, text) { if (this.open) this.s.send(JSON.stringify({ type: 'OFFER', dst: `${this.room}-${to}`, payload: { sdp: { type: 'offer', sdp: text }, type: 'data', connectionId: 'dc_' + newId(), label: 'game', reliable: true, serialization: 'json', browser: 'chrome' } })); }
-  read(data) { const m = JSON.parse(data); if (m.type === 'OPEN') this.ready(); if (m.type === 'ID-TAKEN') this.s.close(); if (m.type === 'OFFER') this.got(m.payload.sdp.sdp); else if (m.type !== 'OPEN') this.said = 'said ' + m.type + ' ' + (m.payload?.msg || ''); }
-}
-
-/** ntfy.sh: post a note to a topic, listen to a topic. Keeps notes for a while, so a phone that was asleep still gets them. */
-class NtfyBox extends Box {
-  socket() { return new WebSocket(`${this.url.replace('http', 'ws')}/${this.room}-${this.me}/ws?since=20s`); }
-  hello() {}
-  ping() {}
-  post(to, text) { if (this.open) fetch(`${this.url}/${this.room}-${to}`, { method: 'POST', body: text }).then(q => { if (!q.ok) this.said = 'said ' + q.status; }, () => fetch(`${this.url}/${this.room}-${to}/publish?message=${encodeURIComponent(text)}`).catch(e => { this.said = e.message; })); }
-  read(data) { const m = JSON.parse(data); if (m.event === 'open') this.ready(); if (m.event === 'message') this.got(m.message); }
-}
 /** WebTorrent trackers: made for introducing browsers to each other. Everyone in the room gets each note. */
 class SwarmBox extends Box {
   socket() { this.myId ||= newId().padEnd(20, '0'); return new WebSocket(this.url); }
@@ -103,7 +61,7 @@ class NostrBox extends Box {
   }
   read(data) { const m = JSON.parse(data); if (m[0] === 'EVENT') this.got(m[2].content); if ((m[0] === 'OK' && !m[2]) || m[0] === 'CLOSED' || m[0] === 'NOTICE') this.said = 'said ' + String(m.at(-1)).slice(0, 60); }
 }
-const KINDS = { nostr: NostrBox, ntfy: NtfyBox, swarm: SwarmBox, mqtt: MqttBox, peer: PeerBox };
+const KINDS = { nostr: NostrBox, swarm: SwarmBox };
 
 export class Mail {
   /** `me` is this phone's address in the room, `got(note)` hears every note once. */
