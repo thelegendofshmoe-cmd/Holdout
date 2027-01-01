@@ -86,7 +86,7 @@ class App {
     if (this.mode !== mode) return;
     $('lobbyCode').textContent = this.net.code; const q = qrcode(0, 'M'); q.addData(this.link); q.make(); $('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); this.drawLobby();
   }
-  get link() { const u = new URL(location.href); u.hash = ''; u.searchParams.set('join', this.net.code); return u.href; }
+  get link() { const u = new URL(location.href); u.hash = ''; u.searchParams.delete('v'); u.searchParams.set('join', this.net.code); return u.href; }
   async shareLink() { const url = this.link; try { if (navigator.share) await navigator.share({ title: 'Holdout', text: 'Join my game: ' + this.net.code, url }); else { await navigator.clipboard.writeText(url); ui.toast('Link copied.'); } } catch (e) { if (e.name !== 'AbortError') ui.toast(url, 8000); } }
   async join() {
     const code = $('code').value.trim().toUpperCase(); if (!/^[A-Z]{4}$/.test(code)) { $('joinBad').textContent = 'The code is 4 letters.'; return; }
