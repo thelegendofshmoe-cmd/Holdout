@@ -97,7 +97,7 @@ export class RoomSense {
   /** Must be called straight from a tap. */
   async start() {
     const s = await navigator.xr.requestSession('immersive-ar', { requiredFeatures: ['hit-test', 'dom-overlay'], domOverlay: { root: this.overlay } });
-    this.session = s;
+    this.session = s; document.body.classList.add('ar');
     s.addEventListener('end', () => { this.session = null; this.onend?.(); });
     // Taps on buttons should not also count as taps on the room.
     this.block = e => e.preventDefault(); this.overlay.addEventListener('beforexrselect', this.block);
@@ -116,5 +116,5 @@ export class RoomSense {
       if (m[5] > .92 && eye - m[13] > .5 && eye - m[13] < 2.3 && (this.floorY === null || m[13] < this.floorY + .03)) this.floorY = this.floorY === null ? m[13] : Math.min(this.floorY, m[13]);
     }
   }
-  stop() { this.onend = null; this.overlay.removeEventListener('beforexrselect', this.block); this.hits?.cancel?.(); this.hits = null; this.session?.end().catch(() => {}); this.stage.renderer.xr.enabled = false; }
+  stop() { document.body.classList.remove('ar'); this.onend = null; this.overlay.removeEventListener('beforexrselect', this.block); this.hits?.cancel?.(); this.hits = null; this.session?.end().catch(() => {}); this.stage.renderer.xr.enabled = false; }
 }
