@@ -8,7 +8,7 @@
 <meta name="theme-color" content="#1b0b0a">
 <meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-capable" content="yes">
 <link rel="manifest" href="manifest.webmanifest"><link rel="icon" href="icon.svg" type="image/svg+xml">
-<link rel="stylesheet" href="css/style.css">
+<link rel="stylesheet" href="css/style.css?v=3">
 </head>
 <body>
 <video id="cam" playsinline muted hidden></video>
@@ -26,6 +26,7 @@
     </div>
     <div class="row"><label class="field">Your name <input id="name" maxlength="12" autocomplete="off" autocapitalize="words"></label><button data-go="join">Join a friend</button><button class="turn" hidden></button><button class="full" hidden></button></div>
     <p class="note" id="best"></p>
+    <p class="note">Version 3</p>
   </section>
 
   <section class="screen" id="zombies" hidden>
@@ -84,6 +85,19 @@
   <section class="sheet" id="wait" hidden><h2 id="waitTitle"></h2><p class="lead" id="waitText"></p><div class="stack"><button class="hot" id="waitGo"></button><button class="quiet" id="waitQuit">Leave</button></div></section>
   <div id="toast" role="status"></div>
 </div>
-<script type="module" src="js/main.js"></script>
+<script>
+// Always run the newest version. Browsers keep old copies of files for a while, and a mix of old
+// and new breaks the game. To release an update, raise the number here, in the other page and in version.json.
+(async () => {
+  const here = '3', files = 'check detect duel gun horde looks mail main net paint room roomview sense shooter sound stage survive ui versus weapons zombieview'.split(' '), page = new URL(location.href);
+  let v = here;
+  try { v = (await (await fetch('version.json?t=' + Date.now(), { cache: 'no-store', signal: AbortSignal.timeout?.(4000) })).json()).v; } catch { /* offline or slow: use what we have */ }
+  // This page itself is an old copy: load it again under a fresh address (only once).
+  if (v !== here && page.searchParams.get('v') !== v) { page.searchParams.set('v', v); return location.replace(page); }
+  const add = (tag, set) => document.head.append(Object.assign(document.createElement(tag), set));
+  add('script', { type: 'importmap', textContent: JSON.stringify({ imports: Object.fromEntries(files.map(f => [`./js/${f}.js`, `./js/${f}.js?v=${v}`])) }) });
+  add('script', { type: 'module', src: `js/main.js?v=${v}` });
+})();
+</script>
 </body>
 </html>

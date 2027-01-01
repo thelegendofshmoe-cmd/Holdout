@@ -49,3 +49,7 @@ The camera only works on an `https` address, so opening `index.html` from a fold
 | `js/sound.js` | The sounds, also made in code |
 
 Run the tests with `npm test`.
+
+## Releasing a change
+
+Raise the version number in `version.json`, `index.html` and `check.html` (the tests check that they match). Phones then load the new version by themselves the next time the game is opened.

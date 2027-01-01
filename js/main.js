@@ -69,13 +69,14 @@ class App {
     tap('hostZ', () => this.hostGame('zombies')); tap('hostV', () => this.hostGame('versus')); tap('warm', () => this.warm());
     tap('goJoin', () => this.join()); $('code').addEventListener('keydown', e => { if (e.key === 'Enter') this.join(); });
     tap('leave', () => this.home()); tap('lobbyGo', () => this.lobbyGo()); tap('share', () => this.shareLink());
-    tap('mark', () => this.scanFor ? this.takeLook() : this.survive.mark()); tap('undo', () => this.survive.undo()); tap('scanDone', () => this.survive.finishScan()); tap('skip', () => this.survive.skip()); tap('scanQuit', () => this.scanFor ? this.endLook() : this.home());
+    tap('mark', () => this.scanFor ? this.takeLook() : this.survive.mark()); $('pad').addEventListener('click', () => { if (isPhone() && !this.scanFor && this.survive.phase === 'scan') this.survive.mark(); });
+    tap('undo', () => this.survive.undo()); tap('scanDone', () => this.survive.finishScan()); tap('skip', () => this.survive.skip()); tap('scanQuit', () => this.scanFor ? this.endLook() : this.home());
     tap('pause', () => { this.fullLabel(); $('pauseText').textContent = this.net.links.size || !this.net.isHost ? 'The others keep playing while this is open.' : 'Everything is frozen until you come back.'; this.survive.frozen = !this.net.links.size && this.net.isHost; this.controls.reset(); ui.sheet('paused'); });
     tap('resume', () => { this.survive.frozen = false; ui.sheet('paused', false); }); tap('quit', () => this.home()); tap('overHome', () => this.home());
     tap('again', () => this.again()); tap('waitQuit', () => this.home()); tap('waitGo', () => this.waitGo?.());
     document.querySelectorAll('.turn').forEach(b => b.addEventListener('click', () => this.turn())); addEventListener('resize', () => this.turnLabel()); this.turnLabel();
     document.querySelectorAll('.full').forEach(b => b.addEventListener('click', () => this.full())); document.addEventListener('fullscreenchange', () => this.fullLabel()); this.fullLabel();
-    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.controls.reset(); if (this.playing && this.mode === 'zombies' && !this.net.links.size && this.net.isHost) $('pause').click(); } else if (this.playing) this.wake(); });
+    document.addEventListener('visibilitychange', () => { if (document.hidden) { this.controls.reset(); if (this.playing && this.sense && this.mode === 'zombies' && !this.net.links.size && this.net.isHost) $('pause').click(); } else { if (this.playing) this.wake(); if (this.cam.stream) (this.cam.stream.active ? this.cam.v.play() : this.cam.start()).catch(() => {}); } });
   }
 
   /* ---------- lobby ---------- */
@@ -86,7 +87,7 @@ class App {
     if (this.mode !== mode) return;
     $('lobbyCode').textContent = this.net.code; const q = qrcode(0, 'M'); q.addData(this.link); q.make(); $('qr').innerHTML = q.createSvgTag({ cellSize: 4, margin: 0, scalable: true }); this.drawLobby();
   }
-  get link() { const u = new URL(location.href); u.hash = ''; u.searchParams.set('join', this.net.code); return u.href; }
+  get link() { const u = new URL(location.href); u.hash = ''; u.searchParams.delete('v'); u.searchParams.set('join', this.net.code); return u.href; }
   async shareLink() { const url = this.link; try { if (navigator.share) await navigator.share({ title: 'Holdout', text: 'Join my game: ' + this.net.code, url }); else { await navigator.clipboard.writeText(url); ui.toast('Link copied.'); } } catch (e) { if (e.name !== 'AbortError') ui.toast(url, 8000); } }
   async join() {
     const code = $('code').value.trim().toUpperCase(); if (!/^[A-Z]{4}$/.test(code)) { $('joinBad').textContent = 'The code is 4 letters.'; return; }
@@ -148,11 +149,25 @@ class App {
   async warm() { this.wake(); this.mode = 'versus'; this.dropMenu(); this.eyes.load(); this.playing = true; this.versus.startPlay({ alone: true }); try { await this.cam.start(); } catch (e) { ui.toast(e.message, 8000); this.home(); } }
 
   /* ---------- zombies: into the room ---------- */
+  /** Another app or the Back button closed the room camera. Keep the game and the other players, and offer a way back. */
+  cameraClosed() {
+    const old = this.sense, z = this.survive; this.sense = null; old.stop(); this.shooter.stop(); ui.show('none'); ui.bigOff();
+    if (!z.room) { z.cancelScan(); $('waitText').textContent = 'Another app or the Back button closed it. Nobody was disconnected, but the corners need marking again.'; $('waitGo').textContent = 'Scan again'; this.waitGo = () => this.enterRoom(this.net.isHost ? undefined : this.guide); }
+    else { z.stepOut(); $('waitText').textContent = 'Another app or the Back button closed it. Your game is still here. Mark the same first two corners to line it up again.'; $('waitGo').textContent = 'Get back in'; this.waitGo = () => this.enterRoom({ pts: z.pts, breaches: z.breaches }); }
+    $('waitTitle').textContent = 'The camera view closed'; $('waitGo').hidden = false; this.away = true; ui.sheet('wait');
+  }
+  /** Lined up again after the camera view closed. */
+  roomBack(playing) {
+    this.survive.frozen = false; this.controls.reset(); ui.show(playing ? 'hud' : 'none');
+    if (playing) { this.shooter.start(); return; }
+    if (this.net.isHost) { this.drawWait(); ui.sheet('wait'); } else this.readyUp();
+  }
   async enterRoom(guide) {
+    this.away = false; ui.show('none');
     this.dropMenu(); $('mark').textContent = 'Mark corner';
     const fail = e => { ui.toast(e.message, 9000); this.home(); };
     if (this.tracks) {
-      const s = new RoomSense(this.stage, $('app')); s.onend = () => { if (this.sense === s) { this.sense = null; this.home(); } };
+      const s = new RoomSense(this.stage, $('app')); s.onend = () => { if (this.sense === s) this.cameraClosed(); };
       try { const go = s.start(); this.wake(); await go; this.sense = s; this.holdTurn(); } catch (e) { console.warn(e); s.stop(); ui.toast('Room tracking would not start, so stand in one spot instead.', 5000); }
     }
     if (!this.sense) { const s = isPhone() ? new TurnSense(this.stage, this.cam) : new DragSense(this.stage, this.cam, $('pad')); const go = s.start(); this.wake(); try { await go; this.sense = s; } catch (e) { s.stop(); return fail(e); } }
@@ -165,7 +180,7 @@ class App {
     if (this.net.isHost) { this.guide = room; this.net.cast({ t: 'room', room }); this.drawWait(); ui.sheet('wait'); } else this.readyUp();
   }
   readyUp() { this.net.send({ t: 'ready' }); ui.show('none'); $('waitTitle').textContent = 'You are in'; $('waitText').textContent = 'Waiting for the host to start.'; $('waitGo').hidden = true; ui.sheet('wait'); if (this.playing) this.survive.startPlay(); }
-  drawWait() { if (!this.net.isHost || this.playing) return; const others = this.crew.slice(1), late = others.filter(p => !p.ready).map(p => p.name); $('waitTitle').textContent = 'Room ready'; $('waitText').textContent = late.length ? `Waiting for ${late.join(' and ')} to line up. Show them which two corners you marked first.` : 'Everyone is lined up.'; $('waitGo').hidden = false; $('waitGo').textContent = late.length ? 'Start without them' : 'Start'; this.waitGo = () => this.beginZombies(); }
+  drawWait() { if (!this.net.isHost || this.playing || this.away) return; const others = this.crew.slice(1), late = others.filter(p => !p.ready).map(p => p.name); $('waitTitle').textContent = 'Room ready'; $('waitText').textContent = late.length ? `Waiting for ${late.join(' and ')} to line up. Show them which two corners you marked first.` : 'Everyone is lined up.'; $('waitGo').hidden = false; $('waitGo').textContent = late.length ? 'Start without them' : 'Start'; this.waitGo = () => this.beginZombies(); }
   beginZombies() { this.playing = true; this.survive.hostStart(this.crew.filter((p, i) => !i || p.ready)); this.survive.startPlay(); this.net.cast({ t: 'play' }); }
 
   /* ---------- the end ---------- */

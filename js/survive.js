@@ -18,7 +18,7 @@ export class Survive {
   /* ---------- scanning ---------- */
   /** `guide` is the host's room when joining: then only its first two corners need marking. */
   beginScan(guide) {
-    this.phase = 'scan'; this.guide = guide; this.raw = [];
+    this.phase = 'scan'; this.guide = guide; this.raw = []; this.root.visible = false;
     this.marks = new T.Group(); this.app.stage.scene.add(this.marks);
     const flat = new T.MeshBasicMaterial({ color: HOT, transparent: true, opacity: .95, side: T.DoubleSide, depthTest: false });
     this.ring = new T.Group(); for (const [a, b] of [[.095, .115], [0, .018]]) { const m = new T.Mesh(new T.RingGeometry(a, b, 36), flat); m.rotation.x = -Math.PI / 2; this.ring.add(m); } this.marks.add(this.ring);
@@ -27,6 +27,9 @@ export class Survive {
     $('skip').textContent = guide ? 'Skip: I am in the middle, facing wall 1' : 'Skip: use a square around me';
     this.scanTips();
   }
+  cancelScan() { this.marks?.removeFromParent(); this.marks = null; this.phase = 'idle'; }
+  /** The camera view closed in the middle of a game: remember where we were. */
+  stepOut() { if (this.phase !== 'scan') this.held = this.phase; this.cancelScan(); }
   bar() { return new T.Mesh(new T.BoxGeometry(1, .012, .025), this.lineMat); }
   stretch(m, a, b, y) { const l = Math.max(.001, dist(a, b)); m.scale.x = l; m.position.set((a.x + b.x) / 2, y, (a.z + b.z) / 2); m.rotation.y = Math.atan2(-(b.z - a.z), b.x - a.x); }
   /** Where the crosshair meets the floor. */
@@ -40,7 +43,7 @@ export class Survive {
     let a, b;
     if (this.app.sense.floorY === null) { a = 'Finding the floor'; b = 'Point at the floor and move the phone slowly from side to side.'; }
     else if (this.guide) { a = n ? 'Now corner 2' : 'Find corner 1'; b = n ? 'Mark the second corner the host marked.' : 'Mark the same first corner the host marked, so you both see the same zombies.'; }
-    else if (!n) { a = 'Mark the first corner'; b = (still ? 'Stand still in the middle. ' : '') + 'Aim the dot where a wall corner meets the floor.'; }
+    else if (!n) { a = 'Mark the first corner'; b = (still ? 'Stand still in the middle. ' : '') + 'Aim the dot where a wall corner meets the floor, then tap anywhere on the screen.'; }
     else if (n < 3) { a = `${n} marked. Next corner`; b = 'Go around the room in order. Furniture in the way? Aim where the corner would be.'; }
     else { a = `${n} marked`; b = `${Math.round(area(this.raw) * 10) / 10} m² so far. Mark any corners left, then tap Done.`; }
     const wall = n && this.aimed ? `  This wall: ${dist(this.raw[n - 1], this.aimed).toFixed(1)} m.` : '';
@@ -86,6 +89,7 @@ export class Survive {
   settle(f, pts, breaches) {
     this.marks.removeFromParent(); this.marks = null;
     this.root.position.set(f.origin.x, this.app.sense.floorY || 0, f.origin.z); this.root.rotation.y = f.yaw; this.root.visible = true; this.root.updateMatrixWorld(true);
+    if (this.room) { this.phase = this.held; this.seenCards = null; return this.app.roomBack(this.phase === 'play'); } // same game, lined up again
     this.pts = pts; this.breaches = breaches;
     this.room = new RoomView(pts, breaches); this.zombies = new ZombieView(); this.bits = new Bits(); this.root.add(this.room, this.zombies, this.bits);
     this.snap = null; this.phase = 'set'; play('wave');

@@ -101,7 +101,7 @@ export class Net {
       link.close(); this.found ||= t.found;
       if (!t.found) break;
     }
-    throw new Error(this.found ? 'Found the game, but the phones could not link up. Put both on the same Wi-Fi, or connect one to the other\'s hotspot, then try again.' : 'No game found with that code. Check the letters, and keep the game open on the host\'s phone.');
+    throw new Error(this.found ? 'Found the game, but the phones could not link up. Put both on the same Wi-Fi, or connect one to the other\'s hotspot. If either phone uses a VPN, turn it off. Then try again.' : 'No game found with that code. Check the letters, and keep the game open on the host\'s phone.');
   }
   async repair(run) {
     this.fixing = true; this.on.wobble?.(true); const until = Date.now() + PATIENCE;

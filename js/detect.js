@@ -11,7 +11,7 @@ export class Eyes {
   }
   load() {
     if (this.worker) return;
-    this.worker = new Worker(new URL('./detect-worker.js', import.meta.url));
+    this.worker = new Worker(new URL('./detect-worker.js' + new URL(import.meta.url).search, import.meta.url));
     this.worker.onerror = e => { this.failed = e.message || 'could not start'; };
     this.worker.onmessage = ({ data }) => {
       if (data.ready) this.ready = true;
